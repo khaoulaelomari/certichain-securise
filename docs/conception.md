@@ -1,80 +1,116 @@
-# --- Importations : les outils dont l'application a besoin ---
-import os                                  # lire les variables d'environnement (ex. REDIS_HOST)
-import socket                              # connaître le nom de la machine (le nom du Pod)
-from datetime import date, datetime        # obtenir l'année en cours, la date et l'heure
+# CertiChain – Conception (version 1.1)
 
-import redis                               # bibliothèque pour parler à la base de données Redis
-from flask import Flask, redirect, render_template, request, url_for  # les outils de Flask
+Ce fichier explique **comment CertiChain est construite**.
+Les schémas sont écrits en Mermaid : GitHub les dessine automatiquement.
 
-# --- Création de l'application et connexion à Redis ---
-app = Flask(__name__)                      # crée l'application web Flask
-# [MVC] MODÈLE : la connexion à Redis et tous les appels db.* (incr, hset, lpush, lrange, hgetall)
-db = redis.Redis(                          # prépare la connexion à Redis
-    host=os.getenv("REDIS_HOST", "localhost"),  # adresse de Redis : la variable REDIS_HOST, sinon "localhost"
-    port=6379,                             # port standard de Redis
-    decode_responses=True,                 # renvoyer du texte lisible au lieu d'octets bruts
-    socket_connect_timeout=1,              # abandonner après 1 seconde si Redis ne répond pas
-)
+---
 
+## 1. Les quatre couches
 
-# --- Informations affichées en bas de chaque page ---
-@app.context_processor
-def infos():
-    return {"version": os.getenv("APP_VERSION", "dev"), "machine": socket.gethostname()}
+CertiChain est rangée en **quatre couches**. Chacune a un seul rôle.
 
+```mermaid
+flowchart LR
+    U["Utilisateur<br/>(navigateur)"] -->|"1. demande une page"| F["FRONTEND<br/>les pages HTML<br/>dossier templates/"]
+    F -->|"2. transmet la demande"| B["BACKEND<br/>le programme Python<br/>fichier app.py"]
+    B -->|"3. lit ou enregistre"| D[("DONNÉES<br/>la base Redis")]
+    O["DEVOPS<br/>Git, GitHub, Docker,<br/>Kubernetes, pipeline"] -.->|"construit et déploie"| F
+    O -.-> B
+    O -.-> D
+```
 
-# [MVC] CONTRÔLEUR : chaque fonction sous @app.route reçoit une requête et décide quoi faire
-# [MVC] VUE : render_template remplit un fichier de templates/ et renvoie la page HTML
+| Couche | Son rôle, en une phrase | Où dans le projet |
+| --- | --- | --- |
+| Frontend | ce que l'utilisateur **voit** | `templates/` |
+| Backend | ce qui **décide** quoi faire | `app.py` |
+| Données | ce qui **garde** les attestations | Redis |
+| DevOps | ce qui **emballe et livre** l'application | Git, Docker, Kubernetes |
 
-# --- Page d'accueil ---
-@app.route("/")                            # adresse : http://localhost:5000/
-def accueil():
-    return redirect(url_for("liste"))      # renvoie directement vers la liste des attestations
+---
 
+## 2. Qui utilise CertiChain ? (cas d'utilisation)
 
-# --- Émettre une attestation ---
-@app.route("/emettre", methods=["GET", "POST"])  # GET = afficher le formulaire, POST = l'envoyer
-def emettre():
-    if request.method == "POST":           # le formulaire vient d'être envoyé
-        numero = db.incr("compteur:attestations")             # +1 au compteur dans Redis (1, 2, 3...)
-        identifiant = f"CC-{date.today().year}-{numero:04d}"  # fabrique l'identifiant, ex. CC-2026-0001
-        db.hset(f"attestation:{identifiant}", mapping={       # enregistre l'attestation dans Redis
-            "identifiant": identifiant,                       # son identifiant unique
-            "nom": request.form["nom"],                       # le nom saisi dans le formulaire
-            "formation": request.form["formation"],           # la formation suivie
-            "date_fin": request.form["date_fin"],             # la date de fin de formation
-            "mention": request.form["mention"],               # la mention choisie
-            "emise_le": datetime.now().strftime("%d/%m/%Y %H:%M"),  # date et heure d'émission
-        })
-        db.lpush("attestations", identifiant)  # ajoute l'identifiant en tête de la liste
-        return redirect(url_for("liste"))      # puis affiche la liste
-    return render_template("emettre.html")     # sinon (GET) : affiche le formulaire vide
+Deux personnes utilisent l'application. Chaque ovale est un **service rendu**.
 
+```mermaid
+flowchart LR
+    E(("L'école")) --> C1(["Émettre une attestation"])
+    E --> C2(["Voir la liste des attestations"])
+    V(("Un employeur<br/>ou un visiteur")) --> C3(["Vérifier qu'une attestation est vraie"])
+    E -.-> C4(["Se connecter<br/>(arrive au TP 3)"])
+```
 
-# --- Liste des attestations ---
-@app.route("/attestations")                # adresse : http://localhost:5000/attestations
-def liste():
-    identifiants = db.lrange("attestations", 0, -1)  # récupère tous les identifiants (le plus récent d'abord)
-    attestations = [db.hgetall(f"attestation:{i}") for i in identifiants]  # lit le détail de chacune
-    return render_template("attestations.html", attestations=attestations)  # les affiche dans la page
+---
 
+## 3. L'objet principal : l'attestation (diagramme de classes)
 
-# --- Vérifier une attestation (page publique) ---
-@app.route("/verifier/<identifiant>")      # adresse : http://localhost:5000/verifier/CC-2026-0001
-def verifier(identifiant):
-    attestation = db.hgetall(f"attestation:{identifiant}")  # cherche l'attestation dans Redis ({} si absente)
-    if not attestation:                                      # rien trouvé
-        return render_template("verifier.html", identifiant=identifiant, attestation=None), 404
-    return render_template("verifier.html", identifiant=identifiant, attestation=attestation)
+Une attestation contient **6 informations**.
 
+```mermaid
+classDiagram
+    class Attestation {
+        +identifiant : CC-2026-0001
+        +nom : Salma Bennani
+        +formation : Cloud, DevOps et DevSecOps
+        +date_fin : 2026-12-20
+        +mention : Bien
+        +emise_le : 07/12/2026 10:30
+    }
+```
 
-# --- Contrôle de santé (servira à Kubernetes au TP 2) ---
-@app.route("/health")                      # adresse : http://localhost:5000/health
-def health():
-    return {"status": "ok"}                # répond "ok" tant que l'application tourne
+L'**identifiant** est fabriqué par l'application ; la **date d'émission** aussi.
+Les 4 autres informations viennent du formulaire `/emettre`.
 
+---
 
-# --- Si Redis est injoignable ---
-@app.errorhandler(redis.exceptions.ConnectionError)  # s'exécute dès qu'une connexion à Redis échoue
-def redis_indisponible(erreur):
-    return render_template("erreur.html"), 503       # page d'erreur + code 503 (service indisponible)
+## 4. Où sont rangées les données ? (modèle Redis)
+
+Redis range tout sous forme de **clé → valeur**. CertiChain utilise 3 sortes de clés :
+
+| Clé | Type | Exemple de contenu | À quoi elle sert |
+| --- | --- | --- | --- |
+| `compteur:attestations` | nombre (string) | `3` | savoir quel numéro donner à la prochaine attestation |
+| `attestations` | liste (list) | `CC-2026-0003, CC-2026-0002, CC-2026-0001` | afficher la liste, la plus récente en premier |
+| `attestation:CC-2026-0001` | fiche (hash) | `nom = Salma Bennani`, `mention = Bien`… | garder toutes les informations d'**une** attestation |
+
+Quand l'école émet une attestation, `app.py` fait 3 choses dans l'ordre :
+1. `INCR` : ajoute 1 au compteur → numéro `0004` ;
+2. `HSET` : crée la fiche `attestation:CC-2026-0004` ;
+3. `LPUSH` : ajoute `CC-2026-0004` en tête de la liste.
+
+---
+
+## 5. Qui fait quoi dans app.py ? (MVC)
+
+MVC range le code en **trois rôles**. Tout reste dans `app.py` : on a seulement marqué les rôles avec des commentaires `[MVC]`.
+
+| Rôle | Il s'occupe de… | Dans CertiChain |
+| --- | --- | --- |
+| **Modèle** | les données | `db = redis.Redis(...)` et les appels `db.…` |
+| **Vue** | l'affichage | `render_template(...)` et les fichiers de `templates/` |
+| **Contrôleur** | recevoir la demande et décider | les fonctions sous `@app.route` : `emettre()`, `liste()`, `verifier()`… |
+
+---
+
+## 6. Que se passe-t-il quand on vérifie une attestation ? (diagramme de séquence)
+
+On lit le schéma **de haut en bas** : chaque flèche est un message, dans l'ordre.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor N as Visiteur
+    participant C as Contrôleur<br/>verifier() dans app.py
+    participant M as Modèle<br/>Redis
+    participant V as Vue<br/>verifier.html
+    N->>C: ouvre /verifier/CC-2026-0001
+    C->>M: « donne-moi la fiche CC-2026-0001 »
+    M-->>C: la fiche, ou rien
+    alt la fiche existe
+        C->>V: afficher les informations
+        V-->>N: « Attestation trouvée » (code 200)
+    else rien trouvé
+        C->>V: afficher le message d'erreur
+        V-->>N: « Attestation inconnue » (code 404)
+    end
+```

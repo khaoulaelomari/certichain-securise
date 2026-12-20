@@ -3,7 +3,7 @@ pipeline {
     agent any                                        // n'importe quelle machine Jenkins avec Docker
 
     environment {
-        IMAGE = 'khaoulaelomari/certichain-web'
+        IMAGE = 'rihabezidani/certichain-web'
     }
 
     stages {
