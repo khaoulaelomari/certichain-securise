@@ -202,9 +202,9 @@ Conclusion : la quality gate bloque bien une version vulnérable avant sa public
 
 | Contrôle                       | Avant                         | Après                          |
 |--------------------------------|-------------------------------|--------------------------------|
-| Alertes Semgrep                | 12                            | 0                              |
+| Alertes Semgrep                | 12                            | 3                              |
 | Trivy CRITICAL                 | 0                             | 0                              |
-| Trivy HIGH                     | 56                            | 47                             |
+| Trivy HIGH                     | 51                            | 51                             |
 | Alertes pip-audit              | Non contrôlé                  | 0                              |
 | whoami dans le conteneur       | root                          | appuser                        |
 | whoami dans le Pod web         | root                          | appuser                        |
@@ -214,10 +214,10 @@ Conclusion : la quality gate bloque bien une version vulnérable avant sa public
 
 | Alerte                                   | Nombre | Raison                                               |
 |------------------------------------------|--------|------------------------------------------------------|
-| Trivy HIGH (paquets Debian)              | 47     | Pas de version corrigée disponible                   |
+| Trivy HIGH (paquets Debian)              | 51     | Pas de version corrigée disponible                   |
 | Semgrep django-no-csrf-token             | 3      | Faux positif : règle Django, projet Flask-WTF (exclue) |
 
-Les 47 failles Debian concernent surtout util-linux (mount, login, libuuid1...) et SQLite.
+Les 51 failles Debian concernent surtout util-linux (mount, login, libuuid1...) et SQLite.
 Dependabot surveille l'image de base, et Trivy bloquera la publication
 dès qu'un correctif existera pour l'une d'elles.
 
