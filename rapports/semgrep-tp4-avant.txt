@@ -1,7 +1,7 @@
                     
                     
 ┌──────────────────┐
-│ 13 Code Findings │
+│ 12 Code Findings │
 └──────────────────┘
                                
     .github/workflows/image.yml
@@ -96,29 +96,6 @@
                                                                                                               
            ▶▶┆ Autofix ▶ securityContext: allowPrivilegeEscalation: false name
            17┆ - name: web
-                          
-    templates/emettre.html
-    ❯❱ python.django.security.django-no-csrf-token.django-no-csrf-token
-          ❰❰ Blocking ❱❱
-          Manually-created forms in django templates should specify a csrf_token to prevent CSRF attacks.
-          Details: https://sg.run/N0Bp                                                                   
-                                                                                                         
-            5┆ <form method="post">                      {# formulaire envoyé en POST à la même adresse :
-               /emettre #}                                                                               
-            6┆   <label>Nom de l'apprenant <input name="nom" required></label>   {# champ "nom",
-               obligatoire (required) #}                                                        
-            7┆   <label>Formation <input name="formation" value="Cloud, DevOps et DevSecOps"
-               required></label>  {# champ pré-rempli, modifiable #}                        
-            8┆   <label>Date de fin <input type="date" name="date_fin" required></label>  {# type="date" :
-               affiche un calendrier #}                                                                   
-            9┆   <label>Mention                          {# liste déroulante des mentions #}
-           10┆     <select name="mention">               {# la valeur choisie sera envoyée sous le nom
-               "mention" #}                                                                           
-           11┆       <option>Passable</option>
-           12┆       <option>Assez bien</option>
-           13┆       <option>Bien</option>
-           14┆       <option>Très bien</option>
-             [hid 4 additional lines, adjust with --max-lines-per-finding] 
                     
     views/admin.html
     ❯❱ python.django.security.django-no-csrf-token.django-no-csrf-token
